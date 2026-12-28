@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Cafayate &amp; Quebrada de las Conchas — Terreno 3D Interactivo</title>
+<meta name="description" content="Modelo 3D interactivo de Cafayate, Salta, Argentina con relieve real y textura satelital Ultra-HD.">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: #0b101b; color: #f8fafc;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    user-select: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+  canvas:active { cursor: grabbing; }
+  .loader {
+    position: fixed; inset: 0; z-index: 50;
+    background: radial-gradient(circle at 50% 45%, #162238 0%, #090e18 100%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; transition: opacity 0.35s ease;
+  }
+  .loader.done { opacity: 0; pointer-events: none; }
+  .loader-title { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+  .loader-sub { font-size: 13px; color: #94a3b8; }
+  .bar-bg { width: 240px; height: 6px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; }
+  .bar-fg { height: 100%; width: 5%; background: linear-gradient(90deg, #3b82f6, #f97316); transition: width 0.2s ease; }
+
+  .labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .pin {
+    position: absolute; transform: translate(-50%, -100%);
+    display: flex; flex-direction: column; align-items: center; transition: opacity 0.15s;
+  }
+  .pin-tag {
+    background: rgba(10, 15, 26, 0.82); color: #f8fafc;
+    border: 1px solid rgba(255,255,255,0.22); border-radius: 6px;
+    padding: 3px 8px; font-size: 12px; font-weight: 600; white-space: nowrap;
+    backdrop-filter: blur(6px); box-shadow: 0 3px 12px rgba(0,0,0,0.45);
+  }
+  .pin-tag span { color: #93c5fd; font-weight: 500; margin-left: 5px; }
+  .pin-stem { width: 1.5px; height: 18px; background: rgba(255,255,255,0.8); }
+  .pin-dot { width: 7px; height: 7px; border-radius: 50%; background: #f97316; border: 1.5px solid #fff; margin-top: -2px; }
+
+  .topbar {
+    position: fixed; top: 14px; left: 14px; right: 14px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    pointer-events: none; gap: 12px;
+  }
+  .card {
+    pointer-events: auto;
+    background: rgba(12, 18, 30, 0.82);
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 10px; padding: 10px 14px;
+    backdrop-filter: blur(10px); box-shadow: 0 8px 28px rgba(0,0,0,0.4);
+  }
+  .title { font-size: 14px; font-weight: 700; }
+  .sub { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+
+  .compass {
+    pointer-events: auto; width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0;
+    background: rgba(12, 18, 30, 0.82); border: 1px solid rgba(255,255,255,0.18);
+    display: flex; align-items: center; justify-content: center;
+    backdrop-filter: blur(8px);
+  }
+  .compass-needle { display: flex; flex-direction: column; align-items: center; }
+  .compass-n { color: #ef4444; font-size: 11px; font-weight: 800; line-height: 1; }
+  .compass-arrow {
+    width: 0; height: 0;
+    border-left: 4px solid transparent; border-right: 4px solid transparent;
+    border-bottom: 9px solid #ef4444; margin-top: 1px;
+  }
+
+  .panel {
+    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    background: rgba(12, 18, 30, 0.84);
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 12px; padding: 11px 15px;
+    backdrop-filter: blur(12px); box-shadow: 0 10px 36px rgba(0,0,0,0.5);
+    display: flex; flex-direction: column; gap: 9px;
+    max-width: calc(100vw - 24px);
+  }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 12px; }
+  .grp { display: flex; flex-wrap: wrap; gap: 5px; }
+  button {
+    appearance: none; background: rgba(255,255,255,0.08); color: #e2e8f0;
+    border: 1px solid rgba(255,255,255,0.14); border-radius: 7px;
+    padding: 5px 10px; font-size: 12px; font-weight: 500; cursor: pointer;
+    font-family: inherit; transition: all 0.12s;
+  }
+  button:hover { background: rgba(255,255,255,0.16); }
+  button.active { background: #2563eb; border-color: #3b82f6; color: #fff; }
+  button.hi { background: rgba(249, 115, 22, 0.22); border-color: rgba(249, 115, 22, 0.6); color: #fed7aa; }
+  button.hi:hover { background: rgba(249, 115, 22, 0.36); color: #fff; }
+  .sep { width: 1px; height: 18px; background: rgba(255,255,255,0.16); }
+  label.sl {
+    display: flex; align-items: center; gap: 7px; font-size: 12px; color: #cbd5e1;
+    min-width: 155px; flex: 1; white-space: nowrap;
+  }
+  label.sl strong { color: #fff; min-width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
+  input[type="range"] { flex: 1; accent-color: #3b82f6; cursor: pointer; }
+  .hint { font-size: 11px; color: #94a3b8; text-align: center; }
+  @media (max-width: 640px) {
+    .sep, .hint { display: none; }
+    .sub { display: none; }
+    .panel { padding: 9px 11px; gap: 7px; }
+    button { padding: 4px 8px; font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+  <div class="loader" id="loader">
+    <div class="loader-title">Cafayate, Salta — Terreno 3D</div>
+    <div class="bar-bg"><div class="bar-fg" id="bar"></div></div>
+    <div class="loader-sub" id="status">Cargando relieve y texturas satelitales 4K...</div>
+  </div>
+
+  <canvas id="gl"></canvas>
+  <div class="labels" id="labels"></div>
+
+  <div class="topbar">
+    <div class="card">
+      <div class="title">Cafayate &amp; Quebrada de las Conchas — 3D Ultra-HD</div>
+      <div class="sub">48.5 × 51.5 km · Elevación 1309 – 4348 m · Sector Cafayate Zoom-16 (~2,9 m/px)</div>
+    </div>
+    <div class="compass" title="Norte geográfico">
+      <div class="compass-needle" id="compass">
+        <div class="compass-n">N</div>
+        <div class="compass-arrow"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="row">
+      <div class="grp" id="modeBtns">
+        <button data-mode="0" class="active">Satélite Ultra-HD</button>
+        <button data-mode="1">Hipsométrico</button>
+        <button data-mode="2">Relieve puro</button>
+      </div>
+      <div class="sep"></div>
+      <div class="grp" id="camBtns">
+        <button data-cam="prioritario" class="hi">Sector Cafayate HD</button>
+        <button data-cam="se">General SE</button>
+        <button data-cam="valle">Valle y Sierras</button>
+        <button data-cam="quebrada">Quebrada</button>
+        <button data-cam="top">Cenital</button>
+      </div>
+      <div class="sep"></div>
+      <button id="toggleLabels" class="active">Etiquetas</button>
+    </div>
+    <div class="row">
+      <label class="sl">Relieve <input type="range" id="exag" min="0.5" max="3.0" step="0.1" value="1.0"><strong id="exagVal">1.0×</strong></label>
+      <label class="sl">Sol <input type="range" id="sun" min="0" max="360" step="2" value="295"><strong id="sunVal">295°</strong></label>
+      <label class="sl">Altura sol <input type="range" id="sunAlt" min="10" max="80" step="1" value="34"><strong id="sunAltVal">34°</strong></label>
+    </div>
+    <div class="hint">Arrastrá: orbitar · Clic der. / Shift+arrastrar: mover · Rueda / pellizco: zoom · Doble clic: Cafayate</div>
+  </div>
+
+<script>
+(async () => {
+  const bar = document.getElementById("bar");
+  const statusEl = document.getElementById("status");
+  const loader = document.getElementById("loader");
+  let loadedSteps = 0;
+  function bump(msg) {
+    loadedSteps++;
+    bar.style.width = Math.min(100, Math.round((loadedSteps / 6) * 100)) + "%";
+    if (msg) statusEl.textContent = msg;
+  }
+
+  const GW = 560, GH = 594;
+  const W_KM = 48.5358, H_KM = 51.4541;
+  const RELIEF_KM = 3.03900;
+  const DET_MIN = [0.206186, 0.539957];
+  const DET_MAX = [0.453608, 0.773218];
+  const U_AXIS = [0.0, 0.002957, 0.005914, 0.008872, 0.011829, 0.014786, 0.017743, 0.0207, 0.023657, 0.026615, 0.029572, 0.032529, 0.035486, 0.038443, 0.0414, 0.044358, 0.047315, 0.050272, 0.053229, 0.056186, 0.059143, 0.062101, 0.065058, 0.068015, 0.070972, 0.073929, 0.076886, 0.079843, 0.0828, 0.085757, 0.088713, 0.09167, 0.094625, 0.09758, 0.100534, 0.103486, 0.106435, 0.109382, 0.112324, 0.115261, 0.118189, 0.121108, 0.124015, 0.126906, 0.129777, 0.132626, 0.135447, 0.138236, 0.140988, 0.143698, 0.146362, 0.148977, 0.151537, 0.154041, 0.156487, 0.158872, 0.161195, 0.163458, 0.165659, 0.1678, 0.169882, 0.171907, 0.173877, 0.175793, 0.177659, 0.179475, 0.181245, 0.18297, 0.184653, 0.186295, 0.1879, 0.189468, 0.191002, 0.192503, 0.193974, 0.195415, 0.196829, 0.198216, 0.199578, 0.200916, 0.202232, 0.203526, 0.2048, 0.206054, 0.20729, 0.208509, 0.20971, 0.210896, 0.212066, 0.213222, 0.214364, 0.215493, 0.216609, 0.217712, 0.218805, 0.219886, 0.220956, 0.222017, 0.223067, 0.224109, 0.225141, 0.226165, 0.22718, 0.228188, 0.229188, 0.230181, 0.231166, 0.232145, 0.233118, 0.234084, 0.235044, 0.235999, 0.236948, 0.237892, 0.238831, 0.239765, 0.240694, 0.241618, 0.242539, 0.243455, 0.244367, 0.245275, 0.246179, 0.24708, 0.247977, 0.248871, 0.249762, 0.25065, 0.251534, 0.252416, 0.253295, 0.254172, 0.255046, 0.255917, 0.256787, 0.257654, 0.258518, 0.259381, 0.260242, 0.261101, 0.261957, 0.262813, 0.263666, 0.264518, 0.265368, 0.266217, 0.267064, 0.26791, 0.268755, 0.269598, 0.270441, 0.271282, 0.272122, 0.272961, 0.273798, 0.274635, 0.275471, 0.276307, 0.277141, 0.277974, 0.278807, 0.279639, 0.280471, 0.281301, 0.282131, 0.282961, 0.28379, 0.284618, 0.285446, 0.286274, 0.287101, 0.287927, 0.288754, 0.289579, 0.290405, 0.29123, 0.292055, 0.292879, 0.293704, 0.294528, 0.295352, 0.296175, 0.296999, 0.297822, 0.298645, 0.299468, 0.300291, 0.301113, 0.301936, 0.302758, 0.30358, 0.304402, 0.305224, 0.306046, 0.306868, 0.30769, 0.308512, 0.309334, 0.310155, 0.310977, 0.311799, 0.31262, 0.313442, 0.314263, 0.315085, 0.315906, 0.316728, 0.317549, 0.318371, 0.319192, 0.320014, 0.320835, 0.321657, 0.322478, 0.3233, 0.324121, 0.324942, 0.325764, 0.326585, 0.327407, 0.328228, 0.32905, 0.329871, 0.330693, 0.331514, 0.332335, 0.333157, 0.333978, 0.3348, 0.335621, 0.336443, 0.337264, 0.338085, 0.338907, 0.339728, 0.34055, 0.341371, 0.342193, 0.343014, 0.343836, 0.344657, 0.345479, 0.3463, 0.347122, 0.347943, 0.348765, 0.349587, 0.350408, 0.35123, 0.352052, 0.352874, 0.353696, 0.354518, 0.35534, 0.356162, 0.356984, 0.357807, 0.358629, 0.359452, 0.360274, 0.361097, 0.36192, 0.362744, 0.363567, 0.364391, 0.365215, 0.366039, 0.366863, 0.367688, 0.368512, 0.369338, 0.370163, 0.370989, 0.371815, 0.372642, 0.373469, 0.374297, 0.375125, 0.375953, 0.376782, 0.377612, 0.378442, 0.379272, 0.380104, 0.380936, 0.381769, 0.382602, 0.383437, 0.384272, 0.385108, 0.385945, 0.386783, 0.387622, 0.388462, 0.389303, 0.390146, 0.390989, 0.391834, 0.39268, 0.393527, 0.394376, 0.395227, 0.396079, 0.396932, 0.397788, 0.398645, 0.399504, 0.400365, 0.401227, 0.402092, 0.40296, 0.403829, 0.404701, 0.405575, 0.406452, 0.407331, 0.408213, 0.409098, 0.409986, 0.410877, 0.411771, 0.412669, 0.41357, 0.414475, 0.415383, 0.416295, 0.417212, 0.418132, 0.419057, 0.419987, 0.420921, 0.42186, 0.422805, 0.423754, 0.424709, 0.42567, 0.426637, 0.42761, 0.42859, 0.429576, 0.430569, 0.43157, 0.432578, 0.433594, 0.434619, 0.435652, 0.436694, 0.437746, 0.438807, 0.439878, 0.44096, 0.442053, 0.443158, 0.444275, 0.445405, 0.446548, 0.447705, 0.448877, 0.450064, 0.451267, 0.452487, 0.453724, 0.45498, 0.456256, 0.457552, 0.45887, 0.46021, 0.461574, 0.462963, 0.464379, 0.465823, 0.467296, 0.4688, 0.470337, 0.471908, 0.473516, 0.475162, 0.476848, 0.478577, 0.480351, 0.482171, 0.484041, 0.485962, 0.487936, 0.489966, 0.492053, 0.494199, 0.496406, 0.498673, 0.501002, 0.503392, 0.505843, 0.508352, 0.510917, 0.513536, 0.516204, 0.518919, 0.521674, 0.524466, 0.527289, 0.53014, 0.533013, 0.535906, 0.538813, 0.541733, 0.544663, 0.5476, 0.550542, 0.553489, 0.556439, 0.559391, 0.562345, 0.5653, 0.568256, 0.571212, 0.574168, 0.577125, 0.580082, 0.583039, 0.585996, 0.588953, 0.59191, 0.594868, 0.597825, 0.600782, 0.603739, 0.606696, 0.609653, 0.612611, 0.615568, 0.618525, 0.621482, 0.624439, 0.627397, 0.630354, 0.633311, 0.636268, 0.639225, 0.642182, 0.64514, 0.648097, 0.651054, 0.654011, 0.656968, 0.659925, 0.662883, 0.66584, 0.668797, 0.671754, 0.674711, 0.677668, 0.680626, 0.683583, 0.68654, 0.689497, 0.692454, 0.695411, 0.698369, 0.701326, 0.704283, 0.70724, 0.710197, 0.713154, 0.716112, 0.719069, 0.722026, 0.724983, 0.72794, 0.730897, 0.733855, 0.736812, 0.739769, 0.742726, 0.745683, 0.74864, 0.751598, 0.754555, 0.757512, 0.760469, 0.763426, 0.766384, 0.769341, 0.772298, 0.775255, 0.778212, 0.781169, 0.784127, 0.787084, 0.790041, 0.792998, 0.795955, 0.798912, 0.80187, 0.804827, 0.807784, 0.810741, 0.813698, 0.816655, 0.819613, 0.82257, 0.825527, 0.828484, 0.831441, 0.834398, 0.837356, 0.840313, 0.84327, 0.846227, 0.849184, 0.852141, 0.855099, 0.858056, 0.861013, 0.86397, 0.866927, 0.869884, 0.872842, 0.875799, 0.878756, 0.881713, 0.88467, 0.887628, 0.890585, 0.893542, 0.896499, 0.899456, 0.902413, 0.905371, 0.908328, 0.911285, 0.914242, 0.917199, 0.920156, 0.923114, 0.926071, 0.929028, 0.931985, 0.934942, 0.937899, 0.940857, 0.943814, 0.946771, 0.949728, 0.952685, 0.955642, 0.9586, 0.961557, 0.964514, 0.967471, 0.970428, 0.973385, 0.976343, 0.9793, 0.982257, 0.985214, 0.988171, 0.991129, 0.994086, 0.997043, 1.0];
+  const V_AXIS = [0.0, 0.002725, 0.005449, 0.008174, 0.010898, 0.013623, 0.016348, 0.019072, 0.021797, 0.024521, 0.027246, 0.02997, 0.032695, 0.03542, 0.038144, 0.040869, 0.043593, 0.046318, 0.049043, 0.051767, 0.054492, 0.057216, 0.059941, 0.062666, 0.06539, 0.068115, 0.070839, 0.073564, 0.076288, 0.079013, 0.081738, 0.084462, 0.087187, 0.089911, 0.092636, 0.095361, 0.098085, 0.10081, 0.103534, 0.106259, 0.108983, 0.111708, 0.114433, 0.117157, 0.119882, 0.122606, 0.125331, 0.128056, 0.13078, 0.133505, 0.136229, 0.138954, 0.141679, 0.144403, 0.147128, 0.149852, 0.152577, 0.155301, 0.158026, 0.160751, 0.163475, 0.1662, 0.168924, 0.171649, 0.174374, 0.177098, 0.179823, 0.182547, 0.185272, 0.187997, 0.190721, 0.193446, 0.19617, 0.198895, 0.201619, 0.204344, 0.207069, 0.209793, 0.212518, 0.215242, 0.217967, 0.220692, 0.223416, 0.226141, 0.228865, 0.23159, 0.234315, 0.237039, 0.239764, 0.242488, 0.245213, 0.247937, 0.250662, 0.253387, 0.256111, 0.258836, 0.26156, 0.264285, 0.26701, 0.269734, 0.272459, 0.275183, 0.277908, 0.280632, 0.283357, 0.286082, 0.288806, 0.291531, 0.294255, 0.29698, 0.299705, 0.302429, 0.305154, 0.307878, 0.310603, 0.313328, 0.316052, 0.318777, 0.321501, 0.324226, 0.32695, 0.329675, 0.3324, 0.335124, 0.337849, 0.340573, 0.343298, 0.346023, 0.348747, 0.351472, 0.354196, 0.356921, 0.359646, 0.36237, 0.365095, 0.367819, 0.370544, 0.373268, 0.375993, 0.378718, 0.381442, 0.384167, 0.386891, 0.389616, 0.392341, 0.395065, 0.39779, 0.400514, 0.403239, 0.405963, 0.408688, 0.411413, 0.414137, 0.416862, 0.419586, 0.422311, 0.425035, 0.427759, 0.430483, 0.433206, 0.435929, 0.438651, 0.441372, 0.444091, 0.446808, 0.449522, 0.452231, 0.454935, 0.457631, 0.460318, 0.462994, 0.465654, 0.468297, 0.470919, 0.473515, 0.476082, 0.478615, 0.481111, 0.483565, 0.485974, 0.488335, 0.490645, 0.492902, 0.495104, 0.497252, 0.499345, 0.501382, 0.503365, 0.505295, 0.507173, 0.509001, 0.51078, 0.512512, 0.5142, 0.515845, 0.51745, 0.519015, 0.520544, 0.522038, 0.523498, 0.524926, 0.526325, 0.527694, 0.529037, 0.530354, 0.531646, 0.532915, 0.534162, 0.535388, 0.536594, 0.537781, 0.53895, 0.540101, 0.541237, 0.542356, 0.54346, 0.544551, 0.545627, 0.546691, 0.547742, 0.548781, 0.549809, 0.550825, 0.551832, 0.552828, 0.553815, 0.554793, 0.555762, 0.556722, 0.557674, 0.558619, 0.559556, 0.560486, 0.561409, 0.562325, 0.563235, 0.564139, 0.565037, 0.565929, 0.566816, 0.567697, 0.568574, 0.569446, 0.570313, 0.571175, 0.572034, 0.572888, 0.573738, 0.574584, 0.575426, 0.576265, 0.577101, 0.577933, 0.578762, 0.579588, 0.58041, 0.58123, 0.582048, 0.582862, 0.583674, 0.584484, 0.585291, 0.586096, 0.586899, 0.5877, 0.588498, 0.589295, 0.59009, 0.590883, 0.591674, 0.592464, 0.593252, 0.594039, 0.594824, 0.595607, 0.59639, 0.597171, 0.59795, 0.598729, 0.599506, 0.600283, 0.601058, 0.601832, 0.602605, 0.603378, 0.604149, 0.60492, 0.60569, 0.606459, 0.607227, 0.607995, 0.608762, 0.609528, 0.610294, 0.611059, 0.611823, 0.612588, 0.613351, 0.614114, 0.614877, 0.615639, 0.616401, 0.617163, 0.617924, 0.618685, 0.619445, 0.620205, 0.620965, 0.621725, 0.622485, 0.623244, 0.624003, 0.624762, 0.62552, 0.626279, 0.627037, 0.627795, 0.628553, 0.629311, 0.630069, 0.630827, 0.631584, 0.632342, 0.633099, 0.633857, 0.634614, 0.635371, 0.636128, 0.636886, 0.637643, 0.6384, 0.639157, 0.639914, 0.640671, 0.641428, 0.642184, 0.642941, 0.643698, 0.644455, 0.645212, 0.645969, 0.646726, 0.647483, 0.648239, 0.648996, 0.649753, 0.65051, 0.651267, 0.652024, 0.65278, 0.653537, 0.654294, 0.655051, 0.655808, 0.656565, 0.657321, 0.658078, 0.658835, 0.659592, 0.660349, 0.661106, 0.661862, 0.662619, 0.663376, 0.664133, 0.66489, 0.665647, 0.666403, 0.66716, 0.667917, 0.668674, 0.669431, 0.670188, 0.670945, 0.671702, 0.672459, 0.673215, 0.673972, 0.674729, 0.675487, 0.676244, 0.677001, 0.677758, 0.678515, 0.679272, 0.68003, 0.680787, 0.681545, 0.682302, 0.68306, 0.683818, 0.684576, 0.685334, 0.686092, 0.68685, 0.687609, 0.688368, 0.689126, 0.689886, 0.690645, 0.691404, 0.692164, 0.692924, 0.693684, 0.694445, 0.695206, 0.695967, 0.696729, 0.69749, 0.698253, 0.699016, 0.699779, 0.700542, 0.701307, 0.702071, 0.702836, 0.703602, 0.704369, 0.705136, 0.705903, 0.706672, 0.707441, 0.708211, 0.708981, 0.709753, 0.710525, 0.711299, 0.712073, 0.712848, 0.713625, 0.714402, 0.715181, 0.715961, 0.716742, 0.717524, 0.718308, 0.719093, 0.71988, 0.720668, 0.721458, 0.72225, 0.723043, 0.723838, 0.724635, 0.725434, 0.726235, 0.727038, 0.727843, 0.72865, 0.72946, 0.730273, 0.731087, 0.731905, 0.732725, 0.733548, 0.734375, 0.735204, 0.736036, 0.736872, 0.737711, 0.738554, 0.739401, 0.740251, 0.741106, 0.741964, 0.742827, 0.743695, 0.744567, 0.745444, 0.746326, 0.747214, 0.748106, 0.749005, 0.749909, 0.75082, 0.751737, 0.752661, 0.753591, 0.754529, 0.755474, 0.756427, 0.757389, 0.758358, 0.759337, 0.760325, 0.761322, 0.762329, 0.763347, 0.764376, 0.765417, 0.766469, 0.767534, 0.768612, 0.769703, 0.770809, 0.77193, 0.773067, 0.77422, 0.775391, 0.776579, 0.777787, 0.779015, 0.780265, 0.781536, 0.782831, 0.78415, 0.785495, 0.786868, 0.788269, 0.789701, 0.791164, 0.792661, 0.794194, 0.795763, 0.797371, 0.799021, 0.800713, 0.80245, 0.804234, 0.806067, 0.80795, 0.809885, 0.811874, 0.813917, 0.816015, 0.818168, 0.820376, 0.822639, 0.824954, 0.82732, 0.829734, 0.832192, 0.834692, 0.837228, 0.839798, 0.842397, 0.845021, 0.847666, 0.850328, 0.853005, 0.855693, 0.85839, 0.861095, 0.863805, 0.866519, 0.869236, 0.871955, 0.874676, 0.877398, 0.880121, 0.882845, 0.885568, 0.888293, 0.891017, 0.893741, 0.896466, 0.89919, 0.901915, 0.904639, 0.907364, 0.910089, 0.912813, 0.915538, 0.918262, 0.920987, 0.923712, 0.926436, 0.929161, 0.931885, 0.93461, 0.937334, 0.940059, 0.942784, 0.945508, 0.948233, 0.950957, 0.953682, 0.956407, 0.959131, 0.961856, 0.96458, 0.967305, 0.97003, 0.972754, 0.975479, 0.978203, 0.980928, 0.983652, 0.986377, 0.989102, 0.991826, 0.994551, 0.997275, 1.0];
+  const LANDMARKS = [{"name": "San Carlos", "x": -6.925, "y": 0.315, "z": -9.057, "elev": 1624}, {"name": "Animaná", "x": -8.506, "y": 0.299, "z": -0.756, "elev": 1608}, {"name": "Parque Solar / Médanos", "x": -6.074, "y": 0.304, "z": 6.201, "elev": 1613}, {"name": "Cafayate", "x": -11.398, "y": 0.312, "z": 10.791, "elev": 1621}, {"name": "Tolombón", "x": -9.257, "y": 0.386, "z": 24.471, "elev": 1695}, {"name": "Sierra de Quilmes", "x": -21.966, "y": 1.714, "z": 4.612, "elev": 3023}, {"name": "Quebrada de las Conchas", "x": 11.298, "y": 0.177, "z": -0.845, "elev": 1486}, {"name": "El Anfiteatro", "x": 16.212, "y": 0.188, "z": -13.458, "elev": 1497}, {"name": "Garganta del Diablo", "x": 17.363, "y": 0.58, "z": -14.614, "elev": 1889}];
+
+  function loadImage(src, label) {
+    return new Promise((res, rej) => {
+      const im = new Image();
+      im.crossOrigin = "anonymous";
+      im.onload = () => { bump(label); res(im); };
+      im.onerror = rej;
+      im.src = src;
+    });
+  }
+
+  async function loadElev() {
+    const resp = await fetch("assets/elev.bin");
+    const comp = await resp.arrayBuffer();
+    const ds = new DecompressionStream("deflate-raw");
+    const w = ds.writable.getWriter();
+    w.write(new Uint8Array(comp));
+    w.close();
+    const raw = await new Response(ds.readable).arrayBuffer();
+    bump("Elevación cargada...");
+    return new Uint16Array(raw);
+  }
+
+  const [elevU16, satRegImg, nrmRegImg, satDetImg, nrmDetImg] = await Promise.all([
+    loadElev(),
+    loadImage("assets/sat_regional.jpg", "Satélite regional cargado..."),
+    loadImage("assets/nrm_regional.jpg", "Relieve regional cargado..."),
+    loadImage("assets/sat_detalle.jpg", "Satélite HD de Cafayate cargado..."),
+    loadImage("assets/nrm_detalle.jpg", "Micro-relieve HD cargado..."),
+  ]);
+
+  const canvas = document.getElementById("gl");
+  const gl = canvas.getContext("webgl2", { antialias: true, alpha: false })
+          || canvas.getContext("webgl", { antialias: true, alpha: false });
+  const isGL2 = (typeof WebGL2RenderingContext !== "undefined") && (gl instanceof WebGL2RenderingContext);
+  if (!isGL2) gl.getExtension("OES_element_index_uint");
+  const aniso = gl.getExtension("EXT_texture_filter_anisotropic")
+             || gl.getExtension("WEBKIT_EXT_TEXTURE_FILTER_ANISOTROPIC");
+
+  function uploadTex(img) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (isGL2) {
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    } else {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    }
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    if (aniso) {
+      const maxA = gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT);
+      gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(16, maxA));
+    }
+    return tex;
+  }
+
+  const satRegTex = uploadTex(satRegImg);
+  const nrmRegTex = uploadTex(nrmRegImg);
+  const satDetTex = uploadTex(satDetImg);
+  const nrmDetTex = uploadTex(nrmDetImg);
+
+  const VS = `
+    attribute vec3 aPos;
+    attribute vec2 aUV;
+    attribute vec3 aWallNorm;
+    attribute float aKind;
+    uniform mat4 uMVP;
+    uniform float uExag;
+    uniform float uBaseY;
+    varying vec2 vUV;
+    varying float vElevNorm;
+    varying float vKind;
+    varying vec3 vWallNorm;
+    varying vec3 vWorld;
+    void main() {
+      float y = (aKind > 0.5 && aPos.y < -0.001) ? uBaseY : aPos.y * uExag;
+      vec3 wp = vec3(aPos.x, y, aPos.z);
+      vWorld = wp;
+      vUV = aUV;
+      vElevNorm = clamp(aPos.y / 3.03900, 0.0, 1.0);
+      vKind = aKind;
+      vWallNorm = aWallNorm;
+      gl_Position = uMVP * vec4(wp, 1.0);
+    }
+  `;
+
+  const FS = `
+    precision highp float;
+    uniform sampler2D uSat;
+    uniform sampler2D uNrm;
+    uniform sampler2D uSatDet;
+    uniform sampler2D uNrmDet;
+    uniform vec2 uDetMin;
+    uniform vec2 uDetMax;
+    uniform vec3 uSunDir;
+    uniform float uExag;
+    uniform int uMode;
+    varying vec2 vUV;
+    varying float vElevNorm;
+    varying float vKind;
+    varying vec3 vWallNorm;
+    varying vec3 vWorld;
+
+    vec3 hypso(float t) {
+      vec3 c0 = vec3(0.24, 0.45, 0.30);
+      vec3 c1 = vec3(0.68, 0.64, 0.43);
+      vec3 c2 = vec3(0.76, 0.46, 0.28);
+      vec3 c3 = vec3(0.55, 0.38, 0.30);
+      vec3 c4 = vec3(0.92, 0.90, 0.87);
+      if (t < 0.22) return mix(c0, c1, t / 0.22);
+      if (t < 0.48) return mix(c1, c2, (t - 0.22) / 0.26);
+      if (t < 0.78) return mix(c2, c3, (t - 0.48) / 0.30);
+      return mix(c3, c4, (t - 0.78) / 0.22);
+    }
+
+    void main() {
+      vec2 detUV = (vUV - uDetMin) / (uDetMax - uDetMin);
+      float inDet = 0.0;
+      if (detUV.x > 0.0 && detUV.x < 1.0 && detUV.y > 0.0 && detUV.y < 1.0) {
+        float bx = smoothstep(0.0, 0.03, detUV.x) * smoothstep(1.0, 0.97, detUV.x);
+        float by = smoothstep(0.0, 0.03, detUV.y) * smoothstep(1.0, 0.97, detUV.y);
+        inDet = bx * by;
+      }
+
+      vec3 n;
+      if (vKind > 0.5) {
+        n = normalize(vWallNorm);
+      } else {
+        vec3 rawN = texture2D(uNrm, vUV).rgb * 2.0 - 1.0;
+        if (inDet > 0.001) {
+          vec3 detN = texture2D(uNrmDet, clamp(detUV, 0.0, 1.0)).rgb * 2.0 - 1.0;
+          rawN = mix(rawN, detN, inDet);
+        }
+        n = normalize(vec3(rawN.x, rawN.y / max(uExag, 0.05), rawN.z));
+      }
+      float ndl = max(dot(n, normalize(uSunDir)), 0.0);
+      float hemi = 0.5 + 0.5 * n.y;
+
+      vec3 base;
+      if (vKind > 0.5) {
+        base = vec3(0.15, 0.17, 0.21);
+      } else if (uMode == 0) {
+        base = texture2D(uSat, vUV).rgb;
+        if (inDet > 0.001) {
+          vec3 detCol = texture2D(uSatDet, clamp(detUV, 0.0, 1.0)).rgb;
+          base = mix(base, detCol, inDet);
+        }
+      } else if (uMode == 1) {
+        base = hypso(vElevNorm);
+        float contour = abs(fract(vElevNorm * 14.0) - 0.5);
+        base *= mix(0.84, 1.0, smoothstep(0.025, 0.055, contour));
+      } else {
+        base = vec3(0.80, 0.76, 0.70);
+      }
+
+      float sunStrength = (uMode == 0 && vKind < 0.5) ? 0.58 : 0.92;
+      float ambStrength = (uMode == 0 && vKind < 0.5) ? 0.72 : 0.52;
+      vec3 sunLight = vec3(1.03, 0.97, 0.90) * (ndl * sunStrength);
+      vec3 skyAmb = mix(vec3(0.24, 0.26, 0.30), vec3(0.55, 0.62, 0.72), hemi) * ambStrength;
+      vec3 col = base * (sunLight + skyAmb);
+
+      float dist = length(vWorld);
+      float fog = smoothstep(95.0, 220.0, dist);
+      col = mix(col, vec3(0.08, 0.11, 0.17), fog * 0.38);
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const N = GW * GH;
+  const wallVertsCount = 2 * (GW * 2 + GH * 2);
+  const totalVerts = N + wallVertsCount;
+
+  const posArr = new Float32Array(totalVerts * 3);
+  const uvArr = new Float32Array(totalVerts * 2);
+  const wnArr = new Float32Array(totalVerts * 3);
+  const kindArr = new Float32Array(totalVerts);
+
+  for (let r = 0; r < GH; r++) {
+    const v = V_AXIS[r];
+    const z = (v - 0.5) * H_KM;
+    for (let c = 0; c < GW; c++) {
+      const u = U_AXIS[c];
+      const x = (u - 0.5) * W_KM;
+      const idx = r * GW + c;
+      const y = (elevU16[idx] / 65535.0) * RELIEF_KM;
+      posArr[idx * 3] = x; posArr[idx * 3 + 1] = y; posArr[idx * 3 + 2] = z;
+      uvArr[idx * 2] = u; uvArr[idx * 2 + 1] = v;
+      wnArr[idx * 3 + 1] = 1.0;
+      kindArr[idx] = 0.0;
+    }
+  }
+
+  const topTris = (GW - 1) * (GH - 1) * 2;
+  const wallTris = ((GW - 1) * 2 + (GH - 1) * 2) * 2;
+  const idxArr = new Uint32Array((topTris + wallTris) * 3);
+
+  let ip = 0;
+  for (let r = 0; r < GH - 1; r++) {
+    for (let c = 0; c < GW - 1; c++) {
+      const v00 = r * GW + c, v01 = v00 + 1, v10 = v00 + GW, v11 = v10 + 1;
+      idxArr[ip++] = v10; idxArr[ip++] = v11; idxArr[ip++] = v01;
+      idxArr[ip++] = v10; idxArr[ip++] = v01; idxArr[ip++] = v00;
+    }
+  }
+
+  let vp = N;
+  function addWall(points, nx, nz) {
+    const start = vp;
+    for (let i = 0; i < points.length; i++) {
+      const ti = points[i];
+      const x = posArr[ti * 3], y = posArr[ti * 3 + 1], z = posArr[ti * 3 + 2];
+      let o = vp * 3;
+      posArr[o] = x; posArr[o + 1] = y; posArr[o + 2] = z;
+      wnArr[o] = nx; wnArr[o + 1] = 0; wnArr[o + 2] = nz;
+      kindArr[vp] = 1.0; vp++;
+      o = vp * 3;
+      posArr[o] = x; posArr[o + 1] = -1.0; posArr[o + 2] = z;
+      wnArr[o] = nx; wnArr[o + 1] = 0; wnArr[o + 2] = nz;
+      kindArr[vp] = 1.0; vp++;
+    }
+    for (let i = 0; i < points.length - 1; i++) {
+      const t0 = start + i * 2, b0 = t0 + 1, t1 = t0 + 2, b1 = t0 + 3;
+      idxArr[ip++] = t0; idxArr[ip++] = t1; idxArr[ip++] = b1;
+      idxArr[ip++] = t0; idxArr[ip++] = b1; idxArr[ip++] = b0;
+    }
+  }
+  addWall(Array.from({length: GW}, (_, c) => c), 0, -1);
+  addWall(Array.from({length: GW}, (_, i) => (GH - 1) * GW + (GW - 1 - i)), 0, 1);
+  addWall(Array.from({length: GH}, (_, i) => (GH - 1 - i) * GW), -1, 0);
+  addWall(Array.from({length: GH}, (_, r) => r * GW + (GW - 1)), 1, 0);
+
+  function bindAttr(data, name, size) {
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, name);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+  }
+  bindAttr(posArr, "aPos", 3);
+  bindAttr(uvArr, "aUV", 2);
+  bindAttr(wnArr, "aWallNorm", 3);
+  bindAttr(kindArr, "aKind", 1);
+
+  const ibuf = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibuf);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idxArr, gl.STATIC_DRAW);
+
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, satRegTex);
+  gl.uniform1i(gl.getUniformLocation(prog, "uSat"), 0);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nrmRegTex);
+  gl.uniform1i(gl.getUniformLocation(prog, "uNrm"), 1);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, satDetTex);
+  gl.uniform1i(gl.getUniformLocation(prog, "uSatDet"), 2);
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, nrmDetTex);
+  gl.uniform1i(gl.getUniformLocation(prog, "uNrmDet"), 3);
+
+  gl.uniform2f(gl.getUniformLocation(prog, "uDetMin"), DET_MIN[0], DET_MIN[1]);
+  gl.uniform2f(gl.getUniformLocation(prog, "uDetMax"), DET_MAX[0], DET_MAX[1]);
+
+  const uMVP = gl.getUniformLocation(prog, "uMVP");
+  const uExag = gl.getUniformLocation(prog, "uExag");
+  const uBaseY = gl.getUniformLocation(prog, "uBaseY");
+  const uSunDir = gl.getUniformLocation(prog, "uSunDir");
+  const uMode = gl.getUniformLocation(prog, "uMode");
+
+  function mul4(a, b) {
+    const o = new Float32Array(16);
+    for (let c = 0; c < 4; c++)
+      for (let r = 0; r < 4; r++)
+        o[c * 4 + r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+    return o;
+  }
+  function perspective(fovRad, aspect, near, far) {
+    const f = 1 / Math.tan(fovRad / 2), nf = 1 / (near - far);
+    return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+  }
+  function lookAt(eye, tgt) {
+    let zx = eye[0]-tgt[0], zy = eye[1]-tgt[1], zz = eye[2]-tgt[2];
+    let zl = Math.hypot(zx, zy, zz) || 1; zx/=zl; zy/=zl; zz/=zl;
+    let xx = zz, xy = 0, xz = -zx;
+    let xl = Math.hypot(xx, xy, xz);
+    if (xl < 1e-5) { xx = 1; xy = 0; xz = 0; xl = 1; }
+    xx/=xl; xy/=xl; xz/=xl;
+    const yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+    return new Float32Array([
+      xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0,
+      -(xx*eye[0]+xy*eye[1]+xz*eye[2]),
+      -(yx*eye[0]+yy*eye[1]+yz*eye[2]),
+      -(zx*eye[0]+zy*eye[1]+zz*eye[2]), 1
+    ]);
+  }
+
+  const presets = {
+    prioritario: { yaw: 0.25, pitch: 0.62, dist: 12.5, tx: -8.26, ty: 0.35, tz: 8.06 },
+    se:          { yaw: 0.45, pitch: 0.48, dist: 60.0, tx: -1.0, ty: 0.6, tz: 1.0 },
+    valle:       { yaw: 1.38, pitch: 0.25, dist: 24.0, tx: -10.26, ty: 0.85, tz: 8.06 },
+    quebrada:    { yaw: -2.25, pitch: 0.38, dist: 24.0, tx: 12.5, ty: 0.5, tz: -6.5 },
+    top:         { yaw: 0.0,  pitch: 1.49, dist: 76.0, tx: 0.0,  ty: 0.5, tz: 0.0 }
+  };
+  const p0 = presets.prioritario;
+  const state = {
+    yaw: p0.yaw, pitch: p0.pitch, dist: p0.dist, tx: p0.tx, ty: p0.ty, tz: p0.tz,
+    tYaw: p0.yaw, tPitch: p0.pitch, tDist: p0.dist, tTx: p0.tx, tTy: p0.ty, tTz: p0.tz,
+    exag: 1.0, sunAz: 295, sunAlt: 34, mode: 0, showLabels: true
+  };
+  function applyPreset(k) {
+    const p = presets[k];
+    state.tYaw = p.yaw; state.tPitch = p.pitch; state.tDist = p.dist;
+    state.tTx = p.tx; state.tTy = p.ty; state.tTz = p.tz;
+  }
+
+  const labelsEl = document.getElementById("labels");
+  const pins = LANDMARKS.map(lm => {
+    const el = document.createElement("div");
+    el.className = "pin";
+    el.innerHTML = `<div class="pin-tag">${lm.name}<span>${lm.elev} m</span></div><div class="pin-stem"></div><div class="pin-dot"></div>`;
+    labelsEl.appendChild(el);
+    return { lm, el };
+  });
+
+  const pointers = new Map();
+  let lastX = 0, lastY = 0, modeDrag = null, pinchDist = 0;
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
+  canvas.addEventListener("pointerdown", e => {
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      lastX = e.clientX; lastY = e.clientY;
+      modeDrag = (e.button === 2 || e.shiftKey) ? "pan" : "orbit";
+    } else if (pointers.size === 2) {
+      const pts = [...pointers.values()];
+      pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      modeDrag = "pinch";
+    }
+  });
+  canvas.addEventListener("pointermove", e => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2 && modeDrag === "pinch") {
+      const pts = [...pointers.values()];
+      const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (pinchDist > 0) state.tDist = Math.max(1.2, Math.min(155, state.tDist * (pinchDist / d)));
+      pinchDist = d; return;
+    }
+    const dxp = e.clientX - lastX, dyp = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    if (modeDrag === "orbit") {
+      state.tYaw -= dxp * 0.0065;
+      state.tPitch = Math.max(0.05, Math.min(1.54, state.tPitch + dyp * 0.0055));
+    } else if (modeDrag === "pan") {
+      const sc = state.tDist * 0.0013;
+      const cosY = Math.cos(state.yaw), sinY = Math.sin(state.yaw);
+      state.tTx = Math.max(-30, Math.min(30, state.tTx - (dxp * cosY + dyp * sinY) * sc));
+      state.tTz = Math.max(-32, Math.min(32, state.tTz - (-dxp * sinY + dyp * cosY) * sc));
+    }
+  });
+  function endPtr(e) { pointers.delete(e.pointerId); if (!pointers.size) modeDrag = null; }
+  canvas.addEventListener("pointerup", endPtr);
+  canvas.addEventListener("pointercancel", endPtr);
+  canvas.addEventListener("wheel", e => {
+    e.preventDefault();
+    state.tDist = Math.max(1.2, Math.min(155, state.tDist * Math.exp(e.deltaY * 0.0011)));
+  }, { passive: false });
+  canvas.addEventListener("dblclick", () => applyPreset("prioritario"));
+
+  document.querySelectorAll("#modeBtns button").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll("#modeBtns button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.mode = parseInt(btn.dataset.mode, 10);
+  }));
+  document.querySelectorAll("#camBtns button").forEach(btn => btn.addEventListener("click", () => applyPreset(btn.dataset.cam)));
+  const exagIn = document.getElementById("exag"), exagV = document.getElementById("exagVal");
+  exagIn.addEventListener("input", () => { state.exag = parseFloat(exagIn.value); exagV.textContent = state.exag.toFixed(1) + "×"; });
+  const sunIn = document.getElementById("sun"), sunV = document.getElementById("sunVal");
+  sunIn.addEventListener("input", () => { state.sunAz = parseFloat(sunIn.value); sunV.textContent = Math.round(state.sunAz) + "°"; });
+  const sunAIn = document.getElementById("sunAlt"), sunAV = document.getElementById("sunAltVal");
+  sunAIn.addEventListener("input", () => { state.sunAlt = parseFloat(sunAIn.value); sunAV.textContent = Math.round(state.sunAlt) + "°"; });
+  const togL = document.getElementById("toggleLabels");
+  togL.addEventListener("click", () => {
+    state.showLabels = !state.showLabels;
+    togL.classList.toggle("active", state.showLabels);
+    labelsEl.style.display = state.showLabels ? "block" : "none";
+  });
+
+  const compassEl = document.getElementById("compass");
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.floor(canvas.clientWidth * dpr), h = Math.floor(canvas.clientHeight * dpr);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h);
+    }
+  }
+
+  gl.enable(gl.DEPTH_TEST);
+  gl.enable(gl.CULL_FACE);
+  gl.cullFace(gl.BACK);
+
+  bump("¡Listo!");
+  setTimeout(() => loader.classList.add("done"), 150);
+
+  function frame() {
+    resize();
+    const k = 0.14;
+    state.yaw += (state.tYaw - state.yaw) * k;
+    state.pitch += (state.tPitch - state.pitch) * k;
+    state.dist += (state.tDist - state.dist) * k;
+    state.tx += (state.tTx - state.tx) * k;
+    state.ty += (state.tTy - state.ty) * k;
+    state.tz += (state.tTz - state.tz) * k;
+
+    const cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+    const cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
+    const eye = [
+      state.tx + state.dist * cp * sy,
+      state.ty + state.dist * sp,
+      state.tz + state.dist * cp * cy
+    ];
+    const proj = perspective(38 * Math.PI / 180, canvas.width / Math.max(1, canvas.height), 0.08, 420.0);
+    const view = lookAt(eye, [state.tx, state.ty, state.tz]);
+    const mvp = mul4(proj, view);
+
+    gl.clearColor(0.055, 0.08, 0.13, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    const az = state.sunAz * Math.PI / 180, alt = state.sunAlt * Math.PI / 180;
+    gl.uniformMatrix4fv(uMVP, false, mvp);
+    gl.uniform1f(uExag, state.exag);
+    gl.uniform1f(uBaseY, -0.55);
+    gl.uniform3f(uSunDir, Math.sin(az)*Math.cos(alt), Math.sin(alt), -Math.cos(az)*Math.cos(alt));
+    gl.uniform1i(uMode, state.mode);
+
+    gl.drawElements(gl.TRIANGLES, idxArr.length, gl.UNSIGNED_INT, 0);
+    compassEl.style.transform = `rotate(${(state.yaw * 180 / Math.PI).toFixed(1)}deg)`;
+
+    if (state.showLabels) {
+      const cw = canvas.clientWidth, ch = canvas.clientHeight;
+      for (const p of pins) {
+        const x = p.lm.x, y = p.lm.y * state.exag, z = p.lm.z;
+        const cx = mvp[0]*x + mvp[4]*y + mvp[8]*z + mvp[12];
+        const cy2 = mvp[1]*x + mvp[5]*y + mvp[9]*z + mvp[13];
+        const cw2 = mvp[3]*x + mvp[7]*y + mvp[11]*z + mvp[15];
+        if (cw2 > 0.1) {
+          const sx = (cx / cw2 * 0.5 + 0.5) * cw;
+          const sy = (0.5 - cy2 / cw2 * 0.5) * ch;
+          const ok = sx > -40 && sx < cw + 40 && sy > 20 && sy < ch + 20;
+          p.el.style.opacity = ok ? "1" : "0";
+          p.el.style.left = sx.toFixed(1) + "px";
+          p.el.style.top = sy.toFixed(1) + "px";
+        } else { p.el.style.opacity = "0"; }
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
